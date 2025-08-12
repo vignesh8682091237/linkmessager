@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Link Messenger — Invite Rooms</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+
+<style>
+  :root{--brand:#0d6efd}
+  html,body{height:100%}
+  body{
+    margin:0; background:#f3f4f6; display:flex; align-items:center; justify-content:center;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  .app{
+    width:100%; max-width:1100px; height:90vh; background:#fff; border-radius:16px; overflow:hidden;
+    box-shadow: 0 12px 30px rgba(0,0,0,.12);
+    display:flex; flex-direction:row;
+  }
+
+  /* Left: chats list */
+  .left{
+    width:340px; min-width:280px; border-right:1px solid #e6e6e6; display:flex; flex-direction:column;
+    background:#fff;
+  }
+  .left .top{
+    background:var(--brand); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:8px;
+    position:sticky; top:0; z-index:2;
+  }
+  .left .top .title{font-weight:700; font-size:1.1rem}
+  .left .top .actions{margin-left:auto; display:flex; gap:8px}
+  .left .top .btn-icon{
+    width:36px; height:36px; border-radius:50%; border:none; background:rgba(255,255,255,.18);
+    color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .left .top .btn-icon:hover{background:rgba(255,255,255,.3)}
+
+  .left .search{padding:10px 12px; border-bottom:1px solid #eee}
+  .left .search input{border-radius:24px}
+
+  .room-list{flex:1; overflow:auto}
+  .room-item{
+    display:flex; align-items:center; gap:12px; padding:12px 14px; cursor:pointer; border-bottom:1px solid #f2f2f2;
+  }
+  .room-item:hover{background:#f7fbff}
+  .room-item.active{background:#eaf2ff; border-left:4px solid var(--brand)}
+  .avatar{
+    width:40px; height:40px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700;
+    overflow:hidden; flex:0 0 auto; user-select:none;
+  }
+  .avatar img{width:100%; height:100%; object-fit:cover}
+  .rmain{min-width:0; flex:1}
+  .rname{font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .rlast{font-size:.85rem; color:#666; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .rtime{font-size:.75rem; color:#999; margin-left:6px; flex:0 0 auto}
+
+  /* Right: chat */
+  .right{flex:1; display:flex; flex-direction:column; background:#fafafa}
+  .chat-top{
+    background:var(--brand); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:8px;
+  }
+  .chat-title{font-weight:700}
+  .chat-sub{font-size:.75rem; color:#d7e5ff; user-select:all}
+  .chat-actions{margin-left:auto; display:flex; gap:8px}
+  .btn-round{
+    width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.18);
+    color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .btn-round:disabled{opacity:.5; cursor:not-allowed}
+  .btn-round:hover{background:rgba(255,255,255,.3)}
+
+  .messages{
+    flex:1; overflow:auto; padding:16px; display:flex; flex-direction:column; gap:10px; background:#fff;
+  }
+  .msg{max-width:70%; padding:10px 12px; border-radius:16px; box-shadow:0 2px 8px rgba(0,0,0,.08); position:relative}
+  .msg.me{margin-left:auto; background:var(--brand); color:#fff; border-bottom-right-radius:4px}
+  .msg.other{margin-right:auto; background:#e9ecef; color:#111; border-bottom-left-radius:4px}
+  .msg .meta{font-size:.72rem; opacity:.9; margin-top:6px; text-align:right}
+  .ticks{margin-left:6px; user-select:none}
+  .ticks.gray{color:#e0e0e0}
+  .ticks.blue{color:#b7dcff}
+  .delete-btn{
+    position:absolute; top:6px; right:8px; font-size:.9rem; color:#ffd6d6; display:none; cursor:pointer;
+  }
+  .msg.me:hover .delete-btn{display:block}
+
+  .composer{
+    background:#fff; border-top:1px solid #e6e6e6; padding:10px; display:flex; align-items:center; gap:10px;
+  }
+  .composer textarea{
+    flex:1; border:1px solid #ddd; border-radius:22px; padding:10px 12px; resize:none; height:44px; max-height:120px; outline:none;
+  }
+  .icon-btn{
+    width:44px; height:44px; border-radius:50%; border:none; background:var(--brand); color:#fff; font-size:20px; display:flex; align-items:center; justify-content:center;
+  }
+  .icon-btn:disabled{opacity:.5; cursor:not-allowed}
+  input[type=file]{display:none}
+
+  /* Mobile */
+  @media (max-width: 900px){
+    .app{height:100vh; border-radius:0}
+    .left{width:100%; min-width:100%; border-right:none}
+    .right{display:none}
+    .left.mobile-hidden{display:none}
+    .right.mobile-visible{display:flex}
+    .chat-top .back{display:inline-flex}
+  }
+  .chat-top .back{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- LEFT: Rooms/Chats -->
+  <aside class="left" id="leftPane">
+    <div class="top">
+      <span class="title">Link Messenger</span>
+      <div class="actions">
+        <button class="btn-icon" id="btnCreateRoom" title="New Room">＋</button>
+        <button class="btn-icon" id="btnPasteJoin" title="Join via Invite Link">🔗</button>
+      </div>
+    </div>
+    <div class="search">
+      <input id="searchRooms" class="form-control" placeholder="Search…" />
+    </div>
+    <div id="roomList" class="room-list"></div>
+  </aside>
+
+  <!-- RIGHT: Chat -->
+  <section class="right" id="rightPane">
+    <div class="chat-top">
+      <button class="btn-round back" id="btnBack" title="Back">⟵</button>
+      <div>
+        <div class="chat-title" id="roomName">Select a chat</div>
+        <div class="chat-sub" id="roomInfo"></div>
+      </div>
+      <div class="chat-actions">
+        <button class="btn-round" id="btnInvite" title="Generate Invite Link" disabled>🔗</button>
+        <button class="btn-round" id="btnVideo" title="Video Call (demo)" disabled>📹</button>
+        <button class="btn-round" id="btnAudio" title="Audio Call (demo)" disabled>🎧</button>
+      </div>
+    </div>
+
+    <div id="messages" class="messages"></div>
+
+    <div class="composer">
+      <button class="icon-btn" id="btnAttach" title="Attach file" disabled>📎</button>
+      <input id="fileInput" type="file" accept="*/*" />
+      <textarea id="msgInput" placeholder="Type a message…" disabled></textarea>
+      <button class="icon-btn" id="btnMic" title="Record voice" disabled>🎤</button>
+      <button class="icon-btn" id="btnSend" title="Send" disabled>➤</button>
+    </div>
+  </section>
+</div>
+
+<!-- Firebase (Compat SDKs) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+
+<script>
+/* ----------------- Firebase config (REPLACE) ----------------- */
+const firebaseConfig = {
+  apiKey: "AIzaSyDeciMkI5nLYBwhNmXaTjJPie0c3fCnB00",
+  authDomain: "chat-fc4f5.firebaseapp.com",
+  databaseURL: "https://chat-fc4f5-default-rtdb.firebaseio.com",
+  projectId: "chat-fc4f5",
+  storageBucket: "chat-fc4f5.firebasestorage.app",
+  messagingSenderId: "36789767401",
+  appId: "1:36789767401:web:1a78a098c9136e7bc07478"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.database();
+const storage = firebase.storage();
+
+/* ----------------- Auth (anonymous) ----------------- */
+let me = null;
+auth.signInAnonymously().then(cred => {
+  me = cred.user;
+  init();
+}).catch(e => alert("Auth failed: " + e.message));
+
+/* ----------------- State & Refs ----------------- */
+let currentRoomId = null;
+let roomsCache = {};
+const roomList = document.getElementById('roomList');
+const searchRooms = document.getElementById('searchRooms');
+const messagesEl = document.getElementById('messages');
+const msgInput = document.getElementById('msgInput');
+const btnSend = document.getElementById('btnSend');
+const btnAttach = document.getElementById('btnAttach');
+const fileInput = document.getElementById('fileInput');
+const btnMic = document.getElementById('btnMic');
+const btnInvite = document.getElementById('btnInvite');
+const roomNameEl = document.getElementById('roomName');
+const roomInfoEl = document.getElementById('roomInfo');
+const btnCreateRoom = document.getElementById('btnCreateRoom');
+const btnPasteJoin = document.getElementById('btnPasteJoin');
+const btnBack = document.getElementById('btnBack');
+const leftPane = document.getElementById('leftPane');
+const rightPane = document.getElementById('rightPane');
+
+/* ----------------- Utils ----------------- */
+const uid4 = () => Math.random().toString(36).slice(2,6);
+const now = () => Date.now();
+const fmtTime = ts => new Date(ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+const escapeHtml = s => (s||"").replace(/[&<>"']/g, m=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;" }[m]));
+
+/* ----------------- Invite-only model -----------------
+Room structure:
+rooms/{roomId} = {
+  name, createdAt, createdBy,
+  members: {uid:true, ...},
+  invites: {token: {createdAt, used:false}}
+}
+Messages at: messages/{roomId}/{msgId}
+Per-message: { from, ts, type: 'text'|'file'|'audio', text?, url?, fileType?, seenBy:{uid:true}}
+------------------------------------------------------*/
+
+/* ----------------- Init ----------------- */
+function init(){
+  // If ?room & ?invite present, attempt join
+  const params = new URLSearchParams(location.search);
+  const roomParam = params.get('room');
+  const inviteParam = params.get('invite');
+
+  loadRooms(() => {
+    if(roomParam){
+      tryJoinViaInvite(roomParam, inviteParam).then(ok=>{
+        if(ok) openRoom(roomParam);
+      });
+    }
+  });
+
+  // list updates
+  searchRooms.addEventListener('input', renderRooms);
+
+  btnCreateRoom.addEventListener('click', createRoomFlow);
+  btnPasteJoin.addEventListener('click', async ()=>{
+    const link = prompt("Paste invite link here:");
+    if(!link) return;
+    try{
+      const url = new URL(link);
+      const rp = url.searchParams.get('room');
+      const ip = url.searchParams.get('invite');
+      if(!rp) return alert("Invalid link");
+      const ok = await tryJoinViaInvite(rp, ip);
+      if(ok){
+        openRoom(rp);
+      }
+    }catch(e){ alert("Invalid link"); }
+  });
+
+  btnInvite.addEventListener('click', generateInvite);
+  btnAttach.addEventListener('click', ()=> fileInput.click());
+  fileInput.addEventListener('change', onFileSelected);
+  btnSend.addEventListener('click', sendText);
+  msgInput.addEventListener('keydown', e=>{
+    if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
+  });
+
+  // Voice recorder
+  setupVoiceRecorder();
+
+  // Mobile back
+  btnBack.addEventListener('click', ()=>{
+    rightPane.classList.remove('mobile-visible');
+    leftPane.classList.remove('mobile-hidden');
+  });
+}
+
+/* ----------------- Rooms list ----------------- */
+function loadRooms(cb){
+  db.ref('rooms').on('value', snap=>{
+    roomsCache = snap.val() || {};
+    renderRooms();
+    cb && cb();
+  });
+}
+
+function renderRooms(){
+  const q = (searchRooms.value||'').toLowerCase();
+  roomList.innerHTML='';
+  const items = Object.entries(roomsCache)
+    .filter(([id,r]) => r?.members && r.members[me.uid]) // show only my rooms
+    .filter(([id,r]) => (r.name||id).toLowerCase().includes(q))
+    .sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0));
+
+  if(items.length===0){
+    roomList.innerHTML = `<div class="p-4 text-muted">No chats yet. Click ＋ to create one.</div>`;
+    return;
+  }
+
+  items.forEach(([id,r])=>{
+    const div = document.createElement('div');
+    div.className = 'room-item' + (id===currentRoomId?' active':'');
+    const avatar = `<div class="avatar">${escapeHtml((r.name||'L')[0].toUpperCase())}</div>`;
+    const last = r.lastText ? escapeHtml(r.lastText) : 'Say hi 👋';
+    const time = r.updatedAt ? fmtTime(r.updatedAt) : '';
+    div.innerHTML = `${avatar}
+      <div class="rmain">
+        <div class="d-flex align-items-center"><div class="rname">${escapeHtml(r.name||id)}</div></div>
+        <div class="rlast">${last}</div>
+      </div>
+      <div class="rtime">${time}</div>`;
+    div.addEventListener('click', ()=> openRoom(id));
+    roomList.appendChild(div);
+  });
+}
+
+async function createRoomFlow(){
+  const name = prompt("Room name:");
+  if(!name) return;
+  const roomId = Date.now().toString(36)+'-'+uid4();
+  const data = {
+    name: name.trim(),
+    createdAt: now(),
+    updatedAt: now(),
+    createdBy: me.uid,
+    members: {[me.uid]: true}
+  };
+  await db.ref('rooms/'+roomId).set(data);
+  alert("Room created. Open it and generate an invite to add someone.");
+}
+
+/* ----------------- Invites ----------------- */
+async function generateInvite(){
+  if(!currentRoomId) return;
+  const room = roomsCache[currentRoomId];
+  if(!room || room.createdBy !== me.uid){
+    return alert("Only the room creator can generate invites.");
+  }
+  const token = uid4()+uid4();
+  await db.ref(`rooms/${currentRoomId}/invites/${token}`).set({createdAt: now(), used:false});
+  const link = `${location.origin}${location.pathname}?room=${encodeURIComponent(currentRoomId)}&invite=${encodeURIComponent(token)}`;
+  await navigator.clipboard.writeText(link).catch(()=>{});
+  alert("Invite link copied!\n\n" + link + "\n\nShare this with exactly one person.");
+}
+
+async function tryJoinViaInvite(roomId, token){
+  const roomSnap = await db.ref('rooms/'+roomId).once('value');
+  if(!roomSnap.exists()){ alert("Room not found"); return false; }
+  const room = roomSnap.val();
+
+  // Already a member
+  if(room.members && room.members[me.uid]) return true;
+
+  // Creator can always enter
+  if(room.createdBy === me.uid){
+    await db.ref(`rooms/${roomId}/members/${me.uid}`).set(true);
+    return true;
+  }
+
+  // Need valid invite token (one-time)
+  if(!token){
+    alert("Invite required to join this room.");
+    return false;
+  }
+  const invSnap = await db.ref(`rooms/${roomId}/invites/${token}`).once('value');
+  if(!invSnap.exists()){ alert("Invalid invite."); return false; }
+  const inv = invSnap.val();
+  if(inv.used){ alert("This invite has already been used."); return false; }
+
+  // Consume invite: add me to members and mark used
+  await db.ref(`rooms/${roomId}/members/${me.uid}`).set(true);
+  await db.ref(`rooms/${roomId}/invites/${token}/used`).set(true);
+  return true;
+}
+
+/* ----------------- Open room & messages ----------------- */
+function enableComposer(on){
+  msgInput.disabled = !on;
+  btnSend.disabled = !on;
+  btnAttach.disabled = !on;
+  btnMic.disabled = !on;
+  btnInvite.disabled = !on;
+  // demo buttons
+  document.getElementById('btnVideo').disabled = !on;
+  document.getElementById('btnAudio').disabled = !on;
+}
+
+function openRoom(roomId){
+  currentRoomId = roomId;
+
+  // Mobile: show chat pane
+  if(window.matchMedia('(max-width: 900px)').matches){
+    leftPane.classList.add('mobile-hidden');
+    rightPane.classList.add('mobile-visible');
+  }
+
+  const r = roomsCache[roomId] || {};
+  roomNameEl.textContent = r.name || 'Chat';
+  roomInfoEl.textContent = `ID: ${roomId}`;
+  enableComposer(true);
+  renderRooms();
+
+  // listen messages
+  db.ref('messages/'+roomId).off();
+  db.ref('messages/'+roomId).on('value', snap=>{
+    const msgs = snap.val() || {};
+    renderMessages(msgs);
+    // mark seen (all loaded) for me
+    Object.keys(msgs).forEach(k=>{
+      if(!msgs[k].seenBy || !msgs[k].seenBy[me.uid]){
+        db.ref(`messages/${roomId}/${k}/seenBy/${me.uid}`).set(true);
+      }
+    });
+  });
+}
+
+function renderMessages(obj){
+  messagesEl.innerHTML = '';
+  const entries = Object.entries(obj).sort((a,b)=> (a[1].ts||0) - (b[1].ts||0));
+  entries.forEach(([id,m])=>{
+    const div = document.createElement('div');
+    div.className = 'msg ' + (m.from===me.uid ? 'me':'other');
+
+    let body = '';
+    if(m.type==='text'){
+      body = `<div>${escapeHtml(m.text).replace(/\n/g,'<br>')}</div>`;
+    } else if(m.type==='file'){
+      if(m.fileType?.startsWith('image/')){
+        body = `<img src="${m.url}" style="max-width:220px;border-radius:12px" alt="image">`;
+      } else if(m.fileType?.startsWith('video/')){
+        body = `<video src="${m.url}" controls preload="metadata" style="max-width:220px;border-radius:12px"></video>`;
+      } else {
+        const fileName = (m.fileName || 'Download file');
+        body = `<a href="${m.url}" target="_blank" rel="noopener">${escapeHtml(fileName)}</a>`;
+      }
+    } else if(m.type==='audio'){
+      body = `<audio controls src="${m.url}"></audio>`;
+    }
+
+    // ticks logic: delivered (always true after push), seen if any other member (not me) in seenBy
+    const delivered = m.delivered ? '✔✔' : '✔';
+    const seen = m.seenBy && Object.keys(m.seenBy).some(uid=> uid!==me.uid);
+    const tickClass = seen ? 'blue' : 'gray';
+
+    div.innerHTML = `
+      ${body}
+      <div class="meta">
+        ${fmtTime(m.ts || now())}
+        ${m.from===me.uid ? `<span class="ticks ${tickClass}">${delivered}</span>`:''}
+        ${m.from===me.uid ? `<span class="delete-btn" data-id="${id}" title="Delete">✖</span>`:''}
+      </div>
+    `;
+    if(m.from===me.uid){
+      div.querySelector('.delete-btn').addEventListener('click', ()=>{
+        if(confirm('Delete this message?')){
+          db.ref(`messages/${currentRoomId}/${id}`).remove();
+        }
+      });
+    }
+    messagesEl.appendChild(div);
+  });
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+/* ----------------- Send: text / file / audio ----------------- */
+async function sendText(){
+  const text = msgInput.value.trim();
+  if(!text || !currentRoomId) return;
+  const ref = db.ref('messages/'+currentRoomId).push();
+  await ref.set({
+    type:'text', text, from: me.uid, ts: now(), delivered:true
+  });
+  // update room last text/time
+  await db.ref('rooms/'+currentRoomId).update({lastText: text, updatedAt: now()});
+  msgInput.value='';
+}
+
+async function onFileSelected(e){
+  const f = e.target.files[0]; if(!f || !currentRoomId) return;
+  const ext = (f.name.split('.').pop()||'').toLowerCase();
+  const fileType = f.type || 'application/octet-stream';
+
+  // If it's a video status-like: allow any length message, but for your earlier requirement we only validated 40s for "status".
+  const path = `rooms/${currentRoomId}/files/${Date.now()}_${f.name}`;
+  const task = storage.ref(path).put(f);
+  task.on('state_changed', null, err=>{
+    alert(err.message);
+  }, async ()=>{
+    const url = await task.snapshot.ref.getDownloadURL();
+    const ref = db.ref('messages/'+currentRoomId).push();
+    await ref.set({
+      type:'file', url, fileType, fileName: f.name, from: me.uid, ts: now(), delivered:true
+    });
+    await db.ref('rooms/'+currentRoomId).update({lastText: (fileType.startsWith('image/')?'📷 Photo':fileType.startsWith('video/')?'🎞️ Video':'📎 File'), updatedAt: now()});
+    fileInput.value='';
+  });
+}
+
+/* ---- Voice recorder (MediaRecorder -> .webm upload) ---- */
+let mediaRecorder = null;
+let audioChunks = [];
+function setupVoiceRecorder(){
+  btnMic.addEventListener('click', async ()=>{
+    if(!currentRoomId) return;
+
+    if(!mediaRecorder){
+      try{
+        const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        mediaRecorder.ondataavailable = e=> { if(e.data.size>0) audioChunks.push(e.data); };
+        mediaRecorder.onstop = async ()=>{
+          const blob = new Blob(audioChunks, {type:'audio/webm'});
+          audioChunks = [];
+          mediaRecorder = null;
+          btnMic.textContent = '🎤';
+
+          // upload
+          const path = `rooms/${currentRoomId}/audio/${Date.now()}.webm`;
+          const task = storage.ref(path).put(blob);
+          task.on('state_changed', null, err=>alert(err.message), async ()=>{
+            const url = await task.snapshot.ref.getDownloadURL();
+            const ref = db.ref('messages/'+currentRoomId).push();
+            await ref.set({type:'audio', url, from:me.uid, ts:now(), delivered:true});
+            await db.ref('rooms/'+currentRoomId).update({lastText:'🎙️ Voice message', updatedAt: now()});
+          });
+        };
+        mediaRecorder.start(); // start recording
+        btnMic.textContent = '⏹️';
+      }catch(err){
+        alert('Microphone permission denied');
+      }
+    }else{
+      mediaRecorder.stop();
+    }
+  });
+}
+
+/* ----------------- Demo Call buttons ----------------- */
+document.getElementById('btnVideo').addEventListener('click', ()=> alert('Demo: Integrate WebRTC here.'));
+document.getElementById('btnAudio').addEventListener('click', ()=> alert('Demo: Integrate WebRTC here.'));
+
+/* ----------------- Keyboard / UX tweaks ----------------- */
+msgInput.addEventListener('input', ()=>{
+  // auto grow
+  msgInput.style.height = '44px';
+  msgInput.style.height = Math.min(msgInput.scrollHeight, 120)+'px';
+});
+
+/* ----------------- Optional: simple deep-link open ----------------- */
+window.addEventListener('load', ()=>{
+  // If only ?room present and I'm already a member, open it (handled after rooms load in init)
+});
+</script>
+
+<!--
+=============================  IMPORTANT  =============================
+RECOMMENDED FIREBASE RULES (Realtime Database) — simplify and adapt:
+
+{
+  "rules": {
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null && data.child('members').child(auth.uid).val() === true",
+        ".write": "auth != null && (
+          ( !data.exists() && newData.child('createdBy').val() === auth.uid ) ||
+          data.child('members').child(auth.uid).val() === true
+        )"
+      }
+    },
+    "messages": {
+      "$roomId": {
+        ".read": "auth != null && root.child('rooms').child($roomId).child('members').child(auth.uid).val() === true",
+        ".write": "auth != null && root.child('rooms').child($roomId).child('members').child(auth.uid).val() === true"
+      }
+    }
+  }
+}
+
+Storage rules should allow authenticated users and restrict paths if needed.
+
+========================================================================
+-->
+</body>
+</html>
